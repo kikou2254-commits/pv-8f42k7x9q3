@@ -17,19 +17,50 @@
  * The cache name embeds the manifest's content version, so a new
  * deploy (any asset change) preloads into a fresh cache and old
  * caches are deleted on activate.
+ *
+ * 2026-12-16 fix (episode 6 v2: "audio keeps dropping out, a
+ * reload fixes it"): this worker file is byte-identical across
+ * deploys, so the browser does not replace it when a new version
+ * is published, and one worker instance can outlive a deploy.
+ * Three defects let it serve the PREVIOUS version's assets then:
+ *  (1) the manifest was memoized for the worker's whole lifetime,
+ *      so a post-deploy preload kept using the old version's
+ *      cache — including the old audio at the same URL (the mix
+ *      file name is stable across versions);
+ *  (2) after a worker restart, the fetch handler fell back to the
+ *      first (oldest) pv-assets-* cache it found, not the current
+ *      version's;
+ *  (3) stale caches were deleted only on activate, which never
+ *      re-runs for a byte-identical worker, so they accumulated.
+ * A media element served two different files at one URL (different
+ * lengths across range responses) errors out and stays silent
+ * until a reload re-pins the right cache. Fixes: the preload path
+ * always re-reads the manifest and deletes other versions'
+ * caches; the fetch handler resolves the current version's cache
+ * from the manifest and otherwise goes to the network, never to
+ * an unknown-version cache. Suffix ranges (bytes=-N, used by
+ * media elements to probe the tail where the moov atom sits) are
+ * answered with proper 206 slices as well.
  */
 
 let assetCacheName = null;
 let manifestPromise = null;
 
+const fetchManifest = () =>
+  fetch(new URL("asset-manifest.json", self.registration.scope), {
+    cache: "no-cache",
+  }).then((r) => {
+    if (!r.ok) throw new Error(`manifest HTTP ${r.status}`);
+    return r.json();
+  });
+
+// Memoized per worker lifetime. Safe for the activate / fetch
+// paths (a fresh worker instance re-fetches), but the preload
+// path must NOT use it: a worker can outlive a deploy, and the
+// memo would pin it to the previous version's manifest.
 const loadManifest = () => {
   if (!manifestPromise) {
-    manifestPromise = fetch(new URL("asset-manifest.json", self.registration.scope), {
-      cache: "no-cache",
-    }).then((r) => {
-      if (!r.ok) throw new Error(`manifest HTTP ${r.status}`);
-      return r.json();
-    });
+    manifestPromise = fetchManifest();
   }
   return manifestPromise;
 };
@@ -69,10 +100,25 @@ const postTo = (client, msg) => {
 };
 
 const runPreload = async (client) => {
-  const m = await loadManifest();
+  // Always re-read the manifest here (never the memoized copy):
+  // this runs on every page load, which is exactly when a new
+  // deploy must be discovered even if this worker instance has
+  // been alive since the previous version.
+  const m = await fetchManifest();
+  manifestPromise = Promise.resolve(m);
   const name = cacheNameFor(m.version);
   assetCacheName = name;
   const cache = await caches.open(name);
+  // Drop other versions' caches on every load. The activate
+  // handler does the same, but for a byte-identical worker it
+  // may never run again, and stale caches are what the fetch
+  // handler must never be able to serve from.
+  const stale = await caches.keys();
+  await Promise.all(
+    stale
+      .filter((k) => k.startsWith("pv-assets-") && k !== name)
+      .map((k) => caches.delete(k))
+  );
   const totalFiles = m.files.length;
   const totalBytes = m.files.reduce((s, f) => s + f.b, 0);
   // Already fully cached (repeat visit of the same version)?
@@ -148,9 +194,22 @@ self.addEventListener("fetch", (event) => {
   if (!ASSET_PATH.test(url.pathname)) return;
   event.respondWith(
     (async () => {
-      const name =
-        assetCacheName ??
-        (await caches.keys()).find((k) => k.startsWith("pv-assets-"));
+      // Resolve the CURRENT version's cache. Never fall back to
+      // an arbitrary pv-assets-* cache: after a worker restart
+      // the oldest surviving cache can hold a previous version's
+      // file at the same URL (the audio name is stable across
+      // versions), and a media element served two different
+      // resources at one URL errors out and stays silent.
+      let name = assetCacheName;
+      if (!name) {
+        try {
+          const m = await loadManifest();
+          name = cacheNameFor(m.version);
+          assetCacheName = name;
+        } catch {
+          /* manifest unreachable: fall through to the network */
+        }
+      }
       if (name) {
         const cache = await caches.open(name);
         const hit = await cache.match(req.url);
@@ -163,10 +222,25 @@ self.addEventListener("fetch", (event) => {
           const range = req.headers.get("range");
           if (range) {
             const blob = await hit.blob();
-            const m = /bytes=(\d+)-(\d*)/.exec(range);
-            if (m) {
-              const start = Number(m[1]);
-              const end = m[2] ? Math.min(Number(m[2]), blob.size - 1) : blob.size - 1;
+            const m = /bytes=(\d*)-(\d*)/.exec(range);
+            if (m && (m[1] !== "" || m[2] !== "")) {
+              let start;
+              let end;
+              if (m[1] === "") {
+                // Suffix range: the last N bytes. Media elements
+                // probe the tail this way (the mix's moov atom is
+                // at the end of the file); answering a Range
+                // request with a plain 200 here can wedge the
+                // element's loader.
+                const n = Number(m[2]);
+                start = Math.max(0, blob.size - n);
+                end = blob.size - 1;
+              } else {
+                start = Number(m[1]);
+                end = m[2]
+                  ? Math.min(Number(m[2]), blob.size - 1)
+                  : blob.size - 1;
+              }
               if (start < blob.size && end >= start) {
                 const slice = blob.slice(start, end + 1);
                 return new Response(slice, {
