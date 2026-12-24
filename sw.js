@@ -184,7 +184,7 @@ self.addEventListener("message", (event) => {
   }
 });
 
-const ASSET_PATH = /\/(ep5-assets|audio|fonts)\//;
+const ASSET_PATH = /\/(ep7-assets|audio|fonts)\//;
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;

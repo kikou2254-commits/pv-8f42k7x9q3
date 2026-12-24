@@ -1,9 +1,17 @@
 {
- "version": "6ddf052b70",
+ "version": "4a50160a23",
  "files": [
   {
-   "p": "audio/ep6-final-mix.m4a",
-   "b": 4372030
+   "p": "audio/ep7-final-mix.m4a",
+   "b": 14977389
+  },
+  {
+   "p": "ep7-assets/grid90.png",
+   "b": 5325
+  },
+  {
+   "p": "fonts/DelaGothicOne-Regular.ttf",
+   "b": 2508848
   },
   {
    "p": "fonts/keifont.ttf",
