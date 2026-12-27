@@ -1,13 +1,57 @@
 {
- "version": "15e879f7cf",
+ "version": "fc31f8f0b2",
  "files": [
   {
    "p": "audio/ep7-final-mix.m4a",
-   "b": 14284026
+   "b": 13349385
+  },
+  {
+   "p": "ep7-assets/fe-engage-battle-hit100.jpg",
+   "b": 56490
+  },
+  {
+   "p": "ep7-assets/fe-engage-battle-miss.jpg",
+   "b": 108738
+  },
+  {
+   "p": "ep7-assets/fe-engage-hit100-zoom.png",
+   "b": 100830
+  },
+  {
+   "p": "ep7-assets/fe-engage-hit94-zoom.png",
+   "b": 91766
+  },
+  {
+   "p": "ep7-assets/fe3h-battle02.jpg",
+   "b": 70534
+  },
+  {
+   "p": "ep7-assets/fe3h-hit91-zoom.png",
+   "b": 129715
+  },
+  {
+   "p": "ep7-assets/fe3h-sys05.jpg",
+   "b": 117688
   },
   {
    "p": "ep7-assets/grid90.png",
    "b": 5325
+  },
+  {
+   "p": "ep7-assets/pokemon-gen1-vc-mewtwo.jpg",
+   "b": 16481
+  },
+  {
+   "p": "ep7-assets/pokemon-sv-battle.jpg",
+   "b": 161989
+  },
+  {
+   "p": "ep7-assets/xcom2-fire-weapon-01.jpg",
+   "b": 177251
+  },
+  {
+   "p": "ep7-assets/xcom2-fire-weapon-02.jpg",
+   "b": 835924
   },
   {
    "p": "fonts/DelaGothicOne-Regular.ttf",
